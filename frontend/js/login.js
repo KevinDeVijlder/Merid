@@ -2,7 +2,7 @@
  * Standalone Login & Operator Registration Page Controller
  * ========================================================
  * Handles operator login, registration with optional avatar upload,
- * session detection, and automatic redirection back to the Threat Map
+ * session detection, and automatic redirection back to the merid map
  * or Operator Settings page.
  */
 

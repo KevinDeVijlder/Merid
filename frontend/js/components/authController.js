@@ -1,7 +1,7 @@
 /**
  * Authentication & Header Navigation Controller (Map Dashboard)
  * =============================================================
- * Verifies active operator session on the Threat Map, syncs custom monitored
+ * Verifies active operator session on merid, syncs custom monitored
  * locations & active feeds, updates the top-right hover-only operator menu
  * (Operator Settings, Map Locations, Custom Feed Options, GitHub Project, Logout),
  * and routes to the dedicated subpages (`operator.html`, `locations.html`, `feeds.html`).

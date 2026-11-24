@@ -1,6 +1,6 @@
 /**
- * SOC Threat Matrix - Main Application Orchestrator
- * =================================================
+ * merid - Main Application Orchestrator
+ * =====================================
  * Coordinates the modular MapRenderer, FeedController, LeaderboardController,
  * DossierController, AuthController, and SocketService while maintaining the
  * full ThreatMap public interface on `window.threatMap`.

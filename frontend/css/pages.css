@@ -38,17 +38,19 @@ body.subpage-body {
 }
 
 .subpage-brand-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
-  background: rgba(0, 111, 255, 0.16);
-  border: 1px solid var(--color-primary);
+  width: 38px;
+  height: 38px;
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--color-accent);
-  font-size: 1rem;
-  box-shadow: 0 0 14px rgba(0, 111, 255, 0.35);
+  flex-shrink: 0;
+}
+
+.subpage-brand-logo {
+  width: 38px;
+  height: 38px;
+  display: block;
+  filter: drop-shadow(0 0 12px rgba(0, 111, 255, 0.35));
 }
 
 .subpage-brand-text {
@@ -58,11 +60,16 @@ body.subpage-body {
 }
 
 .subpage-brand-title {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #ffffff;
-  letter-spacing: 0.1em;
-  text-shadow: 0 0 8px var(--color-primary-glow);
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #f3f4f6;
+  letter-spacing: -0.02em;
+  line-height: 1;
+}
+
+.subpage-brand-title .brand-m {
+  color: var(--color-primary);
 }
 
 .subpage-brand-sub {

@@ -1,6 +1,6 @@
 """
-SOC Threat Matrix - FastAPI Application Entrypoint
-==================================================
+merid - FastAPI Application Entrypoint
+======================================
 Assembles the modular OSINT streamer, SQLite authentication API, WebSocket router,
 and static frontend file server.
 """
@@ -32,7 +32,7 @@ async def lifespan(app: FastAPI):
     task.cancel()
 
 
-app = FastAPI(title="SOC Threat Matrix OSINT Server", lifespan=lifespan)
+app = FastAPI(title="merid OSINT Server", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,

@@ -20,8 +20,8 @@ FRONTEND_PATH = os.path.join(BASE_DIR, "..", "frontend")
 
 IPV4_REGEX = re.compile(r"(?:https?://)?(\d{1,3}(?:\.\d{1,3}){3})(?::(\d{1,5}))?")
 
-OSINT_USER_AGENT = "SOC-ThreatMap-OSINT/2.0"
-CUSTOM_USER_AGENT = "SOC-ThreatMap-Custom/2.0"
+OSINT_USER_AGENT = "merid-OSINT/2.0"
+CUSTOM_USER_AGENT = "merid-Custom/2.0"
 COMMON_PORTS = [22, 23, 80, 443, 445, 3389, 8080]
 
 # Built-in Default OSINT Feeds (Always active for guests; individually toggleable for authenticated operators)

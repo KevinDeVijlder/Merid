@@ -52,8 +52,56 @@
   pointer-events: none;
 }
 
+.hud-left-group {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  pointer-events: auto;
+}
+
+.hud-brand-pill {
+  height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 0 13px 0 8px;
+  background: var(--color-hud-bg);
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  text-decoration: none;
+  backdrop-filter: blur(16px);
+  box-shadow: var(--glass-shadow);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+  flex-shrink: 0;
+}
+
+.hud-brand-pill:hover {
+  border-color: var(--color-primary);
+  box-shadow: 0 0 18px rgba(0, 111, 255, 0.35), var(--glass-shadow);
+}
+
+.hud-brand-logo {
+  width: 28px;
+  height: 28px;
+  display: block;
+  flex-shrink: 0;
+}
+
+.hud-brand-name {
+  font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #f3f4f6;
+  line-height: 1;
+}
+
+.hud-brand-name .brand-m {
+  color: var(--color-primary);
+}
+
 .hud-stream-status-box {
-  width: 320px;
+  min-width: 215px;
   display: flex;
   pointer-events: auto;
 }

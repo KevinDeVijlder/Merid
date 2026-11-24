@@ -250,7 +250,7 @@ class SubpageController {
     const locations =
       (this.currentUser && this.currentUser.custom_locations) || [];
     if (locations.length === 0) {
-      this.customLocationsList.innerHTML = `<div class="ticker-empty">NO MONITORED LOCATIONS PINNED YET.<br/>ADD AN IP ADDRESS TO DISPLAY A PIN ICON ON THE THREAT MAP.</div>`;
+      this.customLocationsList.innerHTML = `<div class="ticker-empty">NO MONITORED LOCATIONS PINNED YET.<br/>ADD AN IP ADDRESS TO DISPLAY A PIN ICON ON THE MERID MAP.</div>`;
       return;
     }
 
@@ -567,7 +567,7 @@ class SubpageController {
           this.operatorStatusToast,
           `Interior country borders ${
             this.prefBordersCheckbox.checked ? "enabled" : "disabled"
-          } by default on Threat Map.`,
+          } by default on merid.`,
           "success"
         );
       });
@@ -724,7 +724,7 @@ class SubpageController {
           this.locTargetCheckbox.checked = true;
           this.showToast(
             this.locStatusToast,
-            `Pinned '${newLoc.name}' (${newLoc.ip}) to the Threat Map!`,
+            `Pinned '${newLoc.name}' (${newLoc.ip}) to merid!`,
             "success"
           );
         } catch (err) {
@@ -779,7 +779,7 @@ class SubpageController {
         await this.saveCustomLocations(updated);
         this.showToast(
           this.locStatusToast,
-          "Location removed from Threat Map.",
+          "Location removed from merid.",
           "success"
         );
       });
