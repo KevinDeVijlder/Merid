@@ -149,3 +149,51 @@ export function buildSolarSnapshot(date = new Date()) {
     civilTwilightLine: buildTerminatorLine(subsolar, -6, 1.0),
   };
 }
+
+/**
+ * Computes solar elevation, daylight phase (DAY / DAWN / DUSK / NIGHT), and
+ * approximate local mean solar time (HH:MM) for any longitude/latitude pair.
+ */
+export function getLocalSolarInfo(lon, lat, date = new Date(), subsolarOverride = null) {
+  if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+  const subsolar = subsolarOverride || getSubsolarPoint(date);
+
+  const latRad = lat * DEG2RAD;
+  const sunLatRad = subsolar.lat * DEG2RAD;
+  const haRad = normalizeLongitude(lon - subsolar.lon) * DEG2RAD;
+
+  const sinAlt =
+    Math.sin(latRad) * Math.sin(sunLatRad) +
+    Math.cos(latRad) * Math.cos(sunLatRad) * Math.cos(haRad);
+  const altitudeDeg = Math.asin(Math.max(-1, Math.min(1, sinAlt))) * RAD2DEG;
+
+  let phase = "NIGHT";
+  let cssClass = "is-night";
+  let iconClass = "fa-moon";
+  if (altitudeDeg > 0) {
+    phase = "DAY";
+    cssClass = "is-day";
+    iconClass = "fa-sun";
+  } else if (altitudeDeg > -6) {
+    phase = Math.sin(haRad) >= 0 ? "DUSK" : "DAWN";
+    cssClass = "is-twilight";
+    iconClass = "fa-cloud-sun";
+  }
+
+  // Local mean solar time derived from longitude (15° = 1h → 1° = 4m)
+  const utcMinutes =
+    date.getUTCHours() * 60 +
+    date.getUTCMinutes() +
+    date.getUTCSeconds() / 60;
+  const localMinutes = ((Math.floor(utcMinutes + lon * 4) % 1440) + 1440) % 1440;
+  const hh = String(Math.floor(localMinutes / 60)).padStart(2, "0");
+  const mm = String(localMinutes % 60).padStart(2, "0");
+
+  return {
+    phase,
+    cssClass,
+    iconClass,
+    timeStr: `${hh}:${mm}`,
+    altitudeDeg: Math.round(altitudeDeg),
+  };
+}

@@ -12,19 +12,120 @@ import {
   getTopKey,
   resolveSeverityBucket,
 } from "../utils/helpers.js";
+import { getLocalSolarInfo } from "../utils/solar.js";
 
 export class DossierController {
   constructor(app) {
     this.app = app;
   }
 
-  updateHoverIntel(countryIndex, clientX, clientY) {
+  /**
+   * Resolves a representative [lon, lat] center point for a country feature
+   * (using precomputed coordinates for microstates or D3's spherical centroid).
+   */
+  getFeatureLonLat(feature) {
+    if (!feature) return null;
+    if (
+      feature.isSmallCountry &&
+      Number.isFinite(feature.centerLon) &&
+      Number.isFinite(feature.centerLat)
+    ) {
+      return [feature.centerLon, feature.centerLat];
+    }
+    if (typeof d3 !== "undefined" && typeof d3.geoCentroid === "function") {
+      const c = d3.geoCentroid(feature);
+      if (c && Number.isFinite(c[0]) && Number.isFinite(c[1])) return c;
+    }
+    return null;
+  }
+
+  applySolarPill(el, info, includeTime = true) {
+    if (!el) return;
+    if (!info) {
+      el.style.display = "none";
+      return;
+    }
+    el.className = `solar-pill ${info.cssClass}${
+      el.id === "cursor-tooltip-solar"
+        ? " cursor-tooltip-solar"
+        : el.id === "atk-dossier-src-solar" || el.id === "atk-dossier-dst-solar"
+        ? " atk-solar-pill"
+        : ""
+    }`;
+    const text = includeTime ? `${info.timeStr} · ${info.phase}` : info.phase;
+    el.innerHTML = `<i class="fa-solid ${info.iconClass}"></i><span>${text}</span>`;
+    el.title = `Local mean solar time: ${info.timeStr} (solar elevation ${info.altitudeDeg}°)`;
+    el.style.display = "inline-flex";
+  }
+
+  updateCountryDossierSolar(feature) {
+    if (!this.app.dossierSolarRow) return;
+    const lonLat = this.getFeatureLonLat(feature);
+    const info = lonLat ? getLocalSolarInfo(lonLat[0], lonLat[1]) : null;
+    if (!info) {
+      this.app.dossierSolarRow.style.display = "none";
+      return;
+    }
+    this.applySolarPill(this.app.dossierSolarPhase, info, false);
+    if (this.app.dossierSolarTime) {
+      this.app.dossierSolarTime.textContent = `${info.timeStr} LT (${info.altitudeDeg >= 0 ? "+" : ""}${info.altitudeDeg}°)`;
+      this.app.dossierSolarTime.title =
+        "Approximate local mean solar time at country centroid (solar elevation)";
+    }
+    this.app.dossierSolarRow.style.display = "flex";
+  }
+
+  updateAttackDossierSolar(d) {
+    if (!d) return;
+    const srcLon = Number(d.srcLon);
+    const srcLat = Number(d.srcLat);
+    const dstLon = Number(d.dstLon);
+    const dstLat = Number(d.dstLat);
+    this.applySolarPill(
+      this.app.atkDossierSrcSolar,
+      Number.isFinite(srcLon) && Number.isFinite(srcLat)
+        ? getLocalSolarInfo(srcLon, srcLat)
+        : null,
+      true
+    );
+    this.applySolarPill(
+      this.app.atkDossierDstSolar,
+      Number.isFinite(dstLon) && Number.isFinite(dstLat)
+        ? getLocalSolarInfo(dstLon, dstLat)
+        : null,
+      true
+    );
+  }
+
+  refreshOpenDossierSolar() {
+    if (
+      this.app.selectedCountryIndex &&
+      this.app.countryDossierCard &&
+      this.app.countryDossierCard.style.display !== "none"
+    ) {
+      const feature =
+        this.app.countryFeatures[this.app.selectedCountryIndex - 1];
+      this.updateCountryDossierSolar(feature);
+    }
+    if (
+      this.app.selectedAttack &&
+      this.app.attackDossierCard &&
+      this.app.attackDossierCard.style.display !== "none"
+    ) {
+      this.updateAttackDossierSolar(this.app.selectedAttack);
+    }
+  }
+
+  updateHoverIntel(countryIndex, clientX, clientY, cursorLonLat = null) {
     if (
       !countryIndex ||
       countryIndex <= 0 ||
       countryIndex > this.app.countryFeatures.length
     ) {
       this.app.cursorTooltip.style.display = "none";
+      if (this.app.cursorTooltipSolar) {
+        this.app.cursorTooltipSolar.style.display = "none";
+      }
       this.app.countryIntelBar.classList.remove("active");
       this.app.countryIntelBar.classList.add("idle");
       this.app.countryNameEl.textContent = "STANDBY";
@@ -36,6 +137,11 @@ export class DossierController {
 
     const feature = this.app.countryFeatures[countryIndex - 1];
     const meta = getCountryMeta(feature);
+    const solarCoords = cursorLonLat || this.getFeatureLonLat(feature);
+    const solarInfo = solarCoords
+      ? getLocalSolarInfo(solarCoords[0], solarCoords[1])
+      : null;
+    this.applySolarPill(this.app.cursorTooltipSolar, solarInfo, true);
 
     this.app.countryIntelBar.classList.add("active");
     this.app.countryIntelBar.classList.remove("idle");
@@ -176,6 +282,7 @@ export class DossierController {
     this.app.dossierRatioOutLbl.textContent = `OUTBOUND: ${outPct}%`;
     this.app.dossierRatioInLbl.textContent = `INBOUND: ${inPct}%`;
     this.app.dossierRatioFill.style.width = `${outPct}%`;
+    this.updateCountryDossierSolar(feature);
 
     this.app.countryDossierCard.style.display = "flex";
   }
@@ -249,6 +356,7 @@ export class DossierController {
     this.app.atkDossierDstCoords.textContent = `LAT: ${Number(d.dstLat).toFixed(
       4
     )}° | LON: ${Number(d.dstLon).toFixed(4)}°`;
+    this.updateAttackDossierSolar(d);
 
     // Clickable NIST NVD Link for CVE
     const cveSpan = this.app.atkDossierCve.querySelector("span");

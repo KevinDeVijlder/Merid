@@ -1130,6 +1130,7 @@ export class MapRenderer {
     }
 
     // 2. Live Trajectories & City Nameplates (Filtered by severity + live search)
+    const hoveredBadges = [];
     for (let i = this.app.attacks.length - 1; i >= 0; i--) {
       const atk = this.app.attacks[i];
       if (!this.app.isStreamPaused) {
@@ -1166,22 +1167,53 @@ export class MapRenderer {
       ctx.arc(end.x, end.y, 3.0, 0, Math.PI * 2);
       ctx.fill();
 
+      // Show endpoint labels when LABELS toggle is ON, or dynamically on endpoint hover
       if (!this.app.selectedAttack) {
-        this.drawCityBadge(
-          start.x,
-          start.y,
-          `SOURCE: ${atk.cityName}`,
-          atk.color,
-          atk.color
-        );
-        if (atk.targetCityName) {
+        const showAll = Boolean(this.app.showArcLabels);
+        const hoverRadius = 18;
+        const srcHovered =
+          this.lastMouseX >= 0 &&
+          Math.hypot(this.lastMouseX - start.x, this.lastMouseY - start.y) <=
+            hoverRadius;
+        const dstHovered =
+          this.lastMouseX >= 0 &&
+          Math.hypot(this.lastMouseX - end.x, this.lastMouseY - end.y) <=
+            hoverRadius;
+
+        if (showAll) {
           this.drawCityBadge(
-            end.x,
-            end.y,
-            `TARGET: ${atk.targetCityName}`,
+            start.x,
+            start.y,
+            `SOURCE: ${atk.cityName}`,
             atk.color,
             atk.color
           );
+          if (atk.targetCityName) {
+            this.drawCityBadge(
+              end.x,
+              end.y,
+              `TARGET: ${atk.targetCityName}`,
+              atk.color,
+              atk.color
+            );
+          }
+        } else {
+          if (srcHovered) {
+            hoveredBadges.push({
+              x: start.x,
+              y: start.y,
+              text: `SOURCE: ${atk.cityName}`,
+              color: atk.color,
+            });
+          }
+          if (dstHovered && atk.targetCityName) {
+            hoveredBadges.push({
+              x: end.x,
+              y: end.y,
+              text: `TARGET: ${atk.targetCityName}`,
+              color: atk.color,
+            });
+          }
         }
       }
 
@@ -1223,6 +1255,15 @@ export class MapRenderer {
       ctx.arc(headPt.x, headPt.y, 2.8, 0, Math.PI * 2);
       ctx.fill();
 
+      ctx.restore();
+    }
+
+    // Draw hovered arc endpoint pills cleanly above trajectories in decluttered mode
+    if (hoveredBadges.length > 0 && !this.app.selectedAttack) {
+      ctx.save();
+      for (const b of hoveredBadges.slice(0, 2)) {
+        this.drawCityBadge(b.x, b.y, b.text, b.color, b.color);
+      }
       ctx.restore();
     }
 
@@ -1504,6 +1545,25 @@ export class MapRenderer {
       });
     }
 
+    // Live Arc Endpoint Labels Toggle Button (Declutter Mode)
+    if (this.app.btnToggleLabels) {
+      this.app.btnToggleLabels.classList.toggle(
+        "active",
+        Boolean(this.app.showArcLabels)
+      );
+      this.app.btnToggleLabels.addEventListener("click", () => {
+        this.app.showArcLabels = !this.app.showArcLabels;
+        localStorage.setItem(
+          "soc_show_labels",
+          String(this.app.showArcLabels)
+        );
+        this.app.btnToggleLabels.classList.toggle(
+          "active",
+          this.app.showArcLabels
+        );
+      });
+    }
+
     // Click a pinned node row in the legend to center and zoom onto that node
     if (this.app.pinnedNodesList) {
       this.app.pinnedNodesList.addEventListener("click", (e) => {
@@ -1562,6 +1622,7 @@ export class MapRenderer {
         return;
       }
 
+      let cursorLonLat = null;
       if (this.app.projection) {
         const [baseX, baseY] = this.screenToBase(mouseX, mouseY);
         const coords = this.app.projection.invert([baseX, baseY]);
@@ -1572,6 +1633,7 @@ export class MapRenderer {
           coords[1] >= -60 &&
           coords[1] <= 85
         ) {
+          cursorLonLat = coords;
           const [lon, lat] = coords;
           const latDir = lat >= 0 ? "N" : "S";
           const lonDir = lon >= 0 ? "E" : "W";
@@ -1583,7 +1645,7 @@ export class MapRenderer {
 
       const detectedCountryIdx = this.detectCountryAtPoint(mouseX, mouseY);
       this.app.hoveredCountryIndex = detectedCountryIdx;
-      this.app.updateHoverIntel(detectedCountryIdx, e.clientX, e.clientY);
+      this.app.updateHoverIntel(detectedCountryIdx, e.clientX, e.clientY, cursorLonLat);
     });
 
     this.app.canvas.addEventListener("mouseleave", () => {

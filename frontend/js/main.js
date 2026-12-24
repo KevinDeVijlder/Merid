@@ -64,6 +64,7 @@ export class ThreatMap {
     this.zoomLevelLabel = document.getElementById("zoom-level-label");
     this.btnToggleBorders = document.getElementById("btn-toggle-borders");
     this.btnToggleDayNight = document.getElementById("btn-toggle-daynight");
+    this.btnToggleLabels = document.getElementById("btn-toggle-labels");
 
     this.hudAttacksTotal = document.getElementById("hud-attacks-total");
     this.hudActiveOrigins = document.getElementById("hud-active-origins");
@@ -88,6 +89,7 @@ export class ThreatMap {
     this.cursorTooltip = document.getElementById("cursor-tooltip");
     this.cursorTooltipFlag = document.getElementById("cursor-tooltip-flag");
     this.cursorTooltipName = document.getElementById("cursor-tooltip-name");
+    this.cursorTooltipSolar = document.getElementById("cursor-tooltip-solar");
 
     this.countryIntelBar = document.getElementById("country-intel");
     this.countryNameEl = document.getElementById("country-name");
@@ -120,6 +122,9 @@ export class ThreatMap {
     this.dossierRatioOutLbl = document.getElementById("dossier-ratio-out-lbl");
     this.dossierRatioInLbl = document.getElementById("dossier-ratio-in-lbl");
     this.dossierRatioFill = document.getElementById("dossier-ratio-fill");
+    this.dossierSolarRow = document.getElementById("dossier-solar-row");
+    this.dossierSolarPhase = document.getElementById("dossier-solar-phase");
+    this.dossierSolarTime = document.getElementById("dossier-solar-time");
 
     // Detailed Attack Telemetry Dossier & Pivot DOM References
     this.attackDossierCard = document.getElementById("attack-dossier-card");
@@ -132,11 +137,13 @@ export class ThreatMap {
     this.atkDossierSrcFlag = document.getElementById("atk-dossier-src-flag");
     this.atkDossierSrcLoc = document.getElementById("atk-dossier-src-loc");
     this.atkDossierSrcCoords = document.getElementById("atk-dossier-src-coords");
+    this.atkDossierSrcSolar = document.getElementById("atk-dossier-src-solar");
     this.atkDossierDistance = document.getElementById("atk-dossier-distance");
     this.atkDossierDstPort = document.getElementById("atk-dossier-dst-port");
     this.atkDossierDstFlag = document.getElementById("atk-dossier-dst-flag");
     this.atkDossierDstLoc = document.getElementById("atk-dossier-dst-loc");
     this.atkDossierDstCoords = document.getElementById("atk-dossier-dst-coords");
+    this.atkDossierDstSolar = document.getElementById("atk-dossier-dst-solar");
     this.atkDossierCve = document.getElementById("atk-dossier-cve");
     this.atkDossierMitre = document.getElementById("atk-dossier-mitre");
     this.atkDossierAsn = document.getElementById("atk-dossier-asn");
@@ -157,6 +164,8 @@ export class ThreatMap {
       localStorage.getItem("soc_show_borders") === "true";
     this.showDayNight =
       localStorage.getItem("soc_show_daynight") !== "false";
+    this.showArcLabels =
+      localStorage.getItem("soc_show_labels") === "true";
     this.pixelRatio = window.devicePixelRatio || 1;
 
     this.projection = null;
@@ -308,8 +317,13 @@ export class ThreatMap {
   copySelectedIoc() {
     return this.dossierController.copySelectedIoc();
   }
-  updateHoverIntel(countryIndex, clientX, clientY) {
-    this.dossierController.updateHoverIntel(countryIndex, clientX, clientY);
+  updateHoverIntel(countryIndex, clientX, clientY, cursorLonLat = null) {
+    this.dossierController.updateHoverIntel(
+      countryIndex,
+      clientX,
+      clientY,
+      cursorLonLat
+    );
   }
 
   // Auth & Profile Delegation
@@ -510,9 +524,17 @@ export class ThreatMap {
   }
 
   startClock() {
+    let lastMinute = -1;
     const update = () => {
       const now = new Date();
       this.hudClock.textContent = now.toTimeString().split(" ")[0] + " UTC";
+      const min = now.getUTCMinutes();
+      if (min !== lastMinute) {
+        lastMinute = min;
+        if (this.dossierController) {
+          this.dossierController.refreshOpenDossierSolar();
+        }
+      }
     };
     update();
     setInterval(update, 1000);

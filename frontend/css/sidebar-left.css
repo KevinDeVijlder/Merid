@@ -798,6 +798,17 @@
   color: var(--color-gold-bright);
 }
 
+.labels-toggle-btn.active {
+  background: rgba(0, 111, 255, 0.26);
+  border-color: var(--color-accent);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(0, 111, 255, 0.42);
+}
+
+.labels-toggle-btn.active i {
+  color: var(--color-accent);
+}
+
 #threat-map.is-zoomed {
   cursor: grab;
 }

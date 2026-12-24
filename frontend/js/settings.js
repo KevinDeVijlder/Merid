@@ -75,6 +75,7 @@ class SubpageController {
     this.newPasswordInput = document.getElementById("new-password-input");
     this.prefBordersCheckbox = document.getElementById("pref-borders-checkbox");
     this.prefDayNightCheckbox = document.getElementById("pref-daynight-checkbox");
+    this.prefLabelsCheckbox = document.getElementById("pref-labels-checkbox");
     this.btnResetLocalStats = document.getElementById("btn-reset-local-stats");
     this.operatorStatusToast = document.getElementById("operator-status-toast");
 
@@ -237,6 +238,10 @@ class SubpageController {
     if (this.prefDayNightCheckbox) {
       this.prefDayNightCheckbox.checked =
         localStorage.getItem("soc_show_daynight") !== "false";
+    }
+    if (this.prefLabelsCheckbox) {
+      this.prefLabelsCheckbox.checked =
+        localStorage.getItem("soc_show_labels") === "true";
     }
 
     // Keep localStorage synced so the map renders pinned locations immediately
@@ -588,6 +593,22 @@ class SubpageController {
           this.operatorStatusToast,
           `Day / night solar terminator ${
             this.prefDayNightCheckbox.checked ? "enabled" : "disabled"
+          } by default on merid.`,
+          "success"
+        );
+      });
+    }
+
+    if (this.prefLabelsCheckbox) {
+      this.prefLabelsCheckbox.addEventListener("change", () => {
+        localStorage.setItem(
+          "soc_show_labels",
+          this.prefLabelsCheckbox.checked ? "true" : "false"
+        );
+        this.showToast(
+          this.operatorStatusToast,
+          `Live arc endpoint labels ${
+            this.prefLabelsCheckbox.checked ? "enabled" : "hidden (hover/lock only)"
           } by default on merid.`,
           "success"
         );

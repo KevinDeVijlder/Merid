@@ -39,6 +39,11 @@
   text-shadow: 0 0 6px var(--color-primary-glow);
 }
 
+.cursor-tooltip-solar {
+  margin-top: 1px;
+  font-size: 0.5rem;
+}
+
 /* Top Telemetry Header */
 .hud-header {
   position: absolute;

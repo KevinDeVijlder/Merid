@@ -131,6 +131,61 @@
   box-shadow: 0 0 8px rgba(255, 184, 0, 0.25);
 }
 
+/* Shared Day / Twilight / Night Solar Status Pills */
+.solar-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 0.46rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 1px solid transparent;
+}
+
+.solar-pill.is-day {
+  background: rgba(255, 184, 0, 0.16);
+  border-color: rgba(255, 208, 0, 0.5);
+  color: var(--color-gold-bright);
+  text-shadow: 0 0 6px rgba(255, 184, 0, 0.35);
+}
+
+.solar-pill.is-twilight {
+  background: rgba(255, 94, 54, 0.16);
+  border-color: rgba(255, 148, 92, 0.5);
+  color: #ffb284;
+}
+
+.solar-pill.is-night {
+  background: rgba(59, 130, 246, 0.16);
+  border-color: rgba(96, 165, 250, 0.42);
+  color: #93c5fd;
+}
+
+.dossier-solar-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  background: rgba(3, 8, 20, 0.5);
+  border: 1px solid rgba(255, 184, 0, 0.14);
+  border-radius: 4px;
+  padding: 5px 8px;
+  margin-bottom: 8px;
+}
+
+.dossier-solar-time {
+  font-size: 0.52rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.82);
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
 .dossier-stats-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -320,9 +375,24 @@
   color: #ffffff;
 }
 
+.atk-ep-meta-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+}
+
 .atk-ep-coords {
-  font-size: 0.48rem;
+  font-size: 0.46rem;
   color: rgba(255, 255, 255, 0.5);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.atk-solar-pill {
+  padding: 1.5px 5px;
+  font-size: 0.44rem;
 }
 
 .atk-route-divider {

@@ -34,6 +34,14 @@
       <span id="dossier-threat-badge" class="dossier-threat-badge">ELEVATED</span>
     </div>
 
+    <div id="dossier-solar-row" class="dossier-solar-row" style="display: none;">
+      <span id="dossier-solar-phase" class="solar-pill is-night">
+        <i class="fa-solid fa-moon"></i>
+        <span>NIGHT</span>
+      </span>
+      <span id="dossier-solar-time" class="dossier-solar-time">--:-- LT</span>
+    </div>
+
     <div class="dossier-stats-grid">
       <div class="dossier-stat-box">
         <span class="stat-label">OUTBOUND HITS</span>
@@ -94,7 +102,10 @@
           <img id="atk-dossier-src-flag" class="leaderboard-flag" src="" alt="Origin Flag" />
           <span id="atk-dossier-src-loc">City, Country (ISO)</span>
         </div>
-        <span id="atk-dossier-src-coords" class="atk-ep-coords">LAT: 0.0000° | LON: 0.0000°</span>
+        <div class="atk-ep-meta-row">
+          <span id="atk-dossier-src-coords" class="atk-ep-coords">LAT: 0.0000° | LON: 0.0000°</span>
+          <span id="atk-dossier-src-solar" class="solar-pill atk-solar-pill" style="display: none;"></span>
+        </div>
       </div>
 
       <div class="atk-route-divider">
@@ -111,7 +122,10 @@
           <img id="atk-dossier-dst-flag" class="leaderboard-flag" src="" alt="Target Flag" />
           <span id="atk-dossier-dst-loc">City, Country (ISO)</span>
         </div>
-        <span id="atk-dossier-dst-coords" class="atk-ep-coords">LAT: 0.0000° | LON: 0.0000°</span>
+        <div class="atk-ep-meta-row">
+          <span id="atk-dossier-dst-coords" class="atk-ep-coords">LAT: 0.0000° | LON: 0.0000°</span>
+          <span id="atk-dossier-dst-solar" class="solar-pill atk-solar-pill" style="display: none;"></span>
+        </div>
       </div>
     </div>
 
