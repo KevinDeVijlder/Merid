@@ -75,6 +75,7 @@ class SubpageController {
     this.newPasswordInput = document.getElementById("new-password-input");
     this.prefBordersCheckbox = document.getElementById("pref-borders-checkbox");
     this.prefDayNightCheckbox = document.getElementById("pref-daynight-checkbox");
+    this.prefHeatCheckbox = document.getElementById("pref-heat-checkbox");
     this.prefLabelsCheckbox = document.getElementById("pref-labels-checkbox");
     this.btnResetLocalStats = document.getElementById("btn-reset-local-stats");
     this.operatorStatusToast = document.getElementById("operator-status-toast");
@@ -238,6 +239,10 @@ class SubpageController {
     if (this.prefDayNightCheckbox) {
       this.prefDayNightCheckbox.checked =
         localStorage.getItem("soc_show_daynight") !== "false";
+    }
+    if (this.prefHeatCheckbox) {
+      this.prefHeatCheckbox.checked =
+        localStorage.getItem("soc_show_heat") !== "false";
     }
     if (this.prefLabelsCheckbox) {
       this.prefLabelsCheckbox.checked =
@@ -593,6 +598,22 @@ class SubpageController {
           this.operatorStatusToast,
           `Day / night solar terminator ${
             this.prefDayNightCheckbox.checked ? "enabled" : "disabled"
+          } by default on merid.`,
+          "success"
+        );
+      });
+    }
+
+    if (this.prefHeatCheckbox) {
+      this.prefHeatCheckbox.addEventListener("change", () => {
+        localStorage.setItem(
+          "soc_show_heat",
+          this.prefHeatCheckbox.checked ? "true" : "false"
+        );
+        this.showToast(
+          this.operatorStatusToast,
+          `Country heatmap & city embers ${
+            this.prefHeatCheckbox.checked ? "enabled" : "disabled"
           } by default on merid.`,
           "success"
         );

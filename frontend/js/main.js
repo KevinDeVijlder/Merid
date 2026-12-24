@@ -64,6 +64,7 @@ export class ThreatMap {
     this.zoomLevelLabel = document.getElementById("zoom-level-label");
     this.btnToggleBorders = document.getElementById("btn-toggle-borders");
     this.btnToggleDayNight = document.getElementById("btn-toggle-daynight");
+    this.btnToggleHeat = document.getElementById("btn-toggle-heat");
     this.btnToggleLabels = document.getElementById("btn-toggle-labels");
 
     this.hudAttacksTotal = document.getElementById("hud-attacks-total");
@@ -164,6 +165,8 @@ export class ThreatMap {
       localStorage.getItem("soc_show_borders") === "true";
     this.showDayNight =
       localStorage.getItem("soc_show_daynight") !== "false";
+    this.showHeatmap =
+      localStorage.getItem("soc_show_heat") !== "false";
     this.showArcLabels =
       localStorage.getItem("soc_show_labels") === "true";
     this.pixelRatio = window.devicePixelRatio || 1;
@@ -494,6 +497,14 @@ export class ThreatMap {
     });
 
     this.addRipple(srcScreen[0], srcScreen[1], arcColor, 16, 0.85, data);
+    this.mapRenderer.recordCityEmber(
+      data.srcLon,
+      data.srcLat,
+      arcColor,
+      bucket,
+      "origin",
+      data
+    );
     this.totalAttacksCount++;
     localStorage.setItem(
       "soc_total_attacks",

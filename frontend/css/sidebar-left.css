@@ -798,6 +798,17 @@
   color: var(--color-gold-bright);
 }
 
+.heat-toggle-btn.active {
+  background: rgba(255, 94, 54, 0.18);
+  border-color: var(--color-high);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(255, 94, 54, 0.34);
+}
+
+.heat-toggle-btn.active i {
+  color: var(--color-high);
+}
+
 .labels-toggle-btn.active {
   background: rgba(0, 111, 255, 0.26);
   border-color: var(--color-accent);

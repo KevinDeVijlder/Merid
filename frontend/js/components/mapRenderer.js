@@ -8,7 +8,7 @@
  */
 
 import { CONFIG } from "../config.js";
-import { buildSmallCountryFeatures } from "../data/countries.js";
+import { buildSmallCountryFeatures, getCountryMeta } from "../data/countries.js";
 import { getBezierPoint, getBucketColor, getPinTypeMeta } from "../utils/helpers.js";
 import { buildSolarSnapshot } from "../utils/solar.js";
 
@@ -37,6 +37,256 @@ export class MapRenderer {
     this.solarSnapshotUpdatedAt = 0;
     this.oceanVeilCanvas = null;
     this.oceanVeilCacheKey = "";
+
+    // Country ISO-2 lookup index & decaying city impact embers for heatmap layer
+    this.countryFeaturesByCode = new Map();
+    this.cityEmbers = new Map();
+    this.lastEmberFrameMs = performance.now();
+  }
+
+  /**
+   * Computes a smooth thermal fill and optional rim stroke matching Merid's
+   * palette (subtle electric-blue -> solar amber -> cyber flame coral).
+   */
+  getHeatColorStops(intensity) {
+    const t = Math.max(0, Math.min(1, intensity));
+    let r;
+    let g;
+    let b;
+    let alpha;
+
+    if (t < 0.35) {
+      const k = t / 0.35;
+      r = Math.round(59 + (255 - 59) * k);
+      g = Math.round(130 + (184 - 130) * k);
+      b = Math.round(246 + (0 - 246) * k);
+      alpha = 0.08 + 0.09 * k;
+    } else if (t < 0.72) {
+      const k = (t - 0.35) / 0.37;
+      r = 255;
+      g = Math.round(184 + (128 - 184) * k);
+      b = Math.round(0 + 48 * k);
+      alpha = 0.17 + 0.12 * k;
+    } else {
+      const k = (t - 0.72) / 0.28;
+      r = 255;
+      g = Math.round(128 + (94 - 128) * k);
+      b = Math.round(48 + (54 - 48) * k);
+      alpha = 0.29 + (CONFIG.heatMaxFillAlpha - 0.29) * k;
+    }
+
+    return {
+      fill: `rgba(${r}, ${g}, ${b}, ${alpha.toFixed(3)})`,
+      stroke: `rgba(${r}, ${g}, ${b}, ${Math.min(0.48, alpha * 1.15).toFixed(
+        3
+      )})`,
+    };
+  }
+
+  /**
+   * Records or reinforces a persistent decaying thermal ember at a hit/origin city.
+   * Stored in geographic [lon, lat] so zoom, pan, and viewport resizes stay aligned.
+   */
+  recordCityEmber(lon, lat, color, bucket = "LOW", role = "impact", data = null) {
+    const lonNum = Number(lon);
+    const latNum = Number(lat);
+    if (!Number.isFinite(lonNum) || !Number.isFinite(latNum)) return;
+
+    const key = `${latNum.toFixed(1)},${lonNum.toFixed(1)}`;
+    const boost = role === "impact" ? 0.48 : 0.28;
+    const rankMap = { LOW: 1, MEDIUM: 2, HIGH: 3 };
+    const existing = this.cityEmbers.get(key);
+
+    if (existing) {
+      existing.intensity = Math.min(1.0, existing.intensity * 0.72 + boost);
+      existing.hits += 1;
+      if ((rankMap[bucket] || 1) >= (rankMap[existing.bucket] || 1)) {
+        existing.bucket = bucket;
+        existing.color = color;
+      }
+      if (role === "impact") existing.role = "impact";
+      if (data) existing.data = data;
+      return;
+    }
+
+    this.cityEmbers.set(key, {
+      lon: lonNum,
+      lat: latNum,
+      intensity: Math.min(1.0, boost),
+      hits: 1,
+      color,
+      bucket,
+      role,
+      data,
+    });
+
+    // Enforce upper cap by evicting the faintest embers first
+    const maxEmbers = CONFIG.heatMaxEmbers || 160;
+    if (this.cityEmbers.size > maxEmbers) {
+      let weakestKey = null;
+      let weakestVal = Infinity;
+      for (const [k, e] of this.cityEmbers.entries()) {
+        if (e.intensity < weakestVal) {
+          weakestVal = e.intensity;
+          weakestKey = k;
+        }
+      }
+      if (weakestKey !== null) this.cityEmbers.delete(weakestKey);
+    }
+  }
+
+  /**
+   * Renders subtle country-level choropleth heat shading based on combined
+   * outbound attacker + inbound target activity tracked in real time.
+   */
+  renderCountryHeatmap(ctx, showSmallCountries) {
+    if (!this.app.geoPath || this.countryFeaturesByCode.size === 0) return;
+
+    const combined = new Map();
+    let maxHits = 0;
+
+    if (this.app.countryStats) {
+      for (const item of this.app.countryStats.values()) {
+        if (!item || !item.code) continue;
+        const code = item.code.toLowerCase();
+        const total = (combined.get(code) || 0) + (item.count || 0);
+        combined.set(code, total);
+        if (total > maxHits) maxHits = total;
+      }
+    }
+    if (this.app.targetStats) {
+      for (const item of this.app.targetStats.values()) {
+        if (!item || !item.code) continue;
+        const code = item.code.toLowerCase();
+        const total = (combined.get(code) || 0) + (item.count || 0);
+        combined.set(code, total);
+        if (total > maxHits) maxHits = total;
+      }
+    }
+
+    if (maxHits <= 0) return;
+
+    const invZoom = 1 / this.zoomScale;
+    const strokeThreshold = CONFIG.heatMinStrokeRatio || 0.42;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    for (const [code, hits] of combined.entries()) {
+      if (hits <= 0) continue;
+      const features = this.countryFeaturesByCode.get(code);
+      if (!features) continue;
+
+      const intensity = Math.pow(hits / maxHits, 0.65);
+      const { fill, stroke } = this.getHeatColorStops(intensity);
+
+      ctx.fillStyle = fill;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = (0.9 + intensity * 0.6) * invZoom;
+
+      for (const feature of features) {
+        if (feature.isSmallCountry && !showSmallCountries) continue;
+        if (
+          feature._countryIdx === this.app.hoveredCountryIndex ||
+          feature._countryIdx === this.app.selectedCountryIndex
+        ) {
+          continue;
+        }
+        if (feature.isSmallCountry) {
+          if (!this.traceSmallCountryPath(ctx, feature)) continue;
+        } else {
+          ctx.beginPath();
+          this.app.geoPath(feature);
+        }
+        ctx.fill();
+        if (intensity >= strokeThreshold) {
+          ctx.stroke();
+        }
+      }
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Renders decaying radial impact/origin embers on active cities in 1:1 screen
+   * space so regional surges remain visible even between mid-flight arcs.
+   */
+  renderCityEmbers(now = performance.now()) {
+    const dt = Math.min(250, Math.max(0, now - this.lastEmberFrameMs));
+    this.lastEmberFrameMs = now;
+
+    if (this.cityEmbers.size === 0) return;
+
+    const decayFactor = this.app.isStreamPaused
+      ? 1
+      : Math.exp(-dt / (CONFIG.heatEmberDecayMs || 32000));
+    const ctx = this.app.ctx;
+    const pulsePhase = now * 0.0038;
+
+    for (const [key, ember] of this.cityEmbers.entries()) {
+      ember.intensity *= decayFactor;
+      if (ember.intensity < 0.03) {
+        this.cityEmbers.delete(key);
+        continue;
+      }
+
+      if (!this.app.showHeatmap) continue;
+      if (ember.data && !this.app.matchesActiveFilters(ember.data)) continue;
+
+      const pt = this.projectToScreen([ember.lon, ember.lat]);
+      if (!pt) continue;
+
+      const [x, y] = pt;
+      const e = ember.intensity;
+      const isImpact = ember.role === "impact";
+      const glowRadius = (isImpact ? 11 : 8) + e * (isImpact ? 22 : 14);
+      const rgb =
+        ember.bucket === "HIGH"
+          ? "255, 94, 54"
+          : ember.bucket === "MEDIUM"
+          ? "255, 184, 0"
+          : "59, 130, 246";
+
+      ctx.save();
+
+      // Soft radial thermal bloom
+      const grad = ctx.createRadialGradient(x, y, 0, x, y, glowRadius);
+      grad.addColorStop(0, `rgba(${rgb}, ${(0.22 + e * 0.3).toFixed(3)})`);
+      grad.addColorStop(0.45, `rgba(${rgb}, ${(e * 0.16).toFixed(3)})`);
+      grad.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(x, y, glowRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Subtle concentric thermal ring on repeated/hot city surges
+      if (e >= 0.55 && ember.hits >= 2) {
+        const ringRadius = 7 + e * 8 + Math.sin(pulsePhase + ember.lon) * 1.6;
+        ctx.strokeStyle = `rgba(${rgb}, ${(e * 0.34).toFixed(3)})`;
+        ctx.lineWidth = 1.0;
+        ctx.beginPath();
+        ctx.arc(x, y, ringRadius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      // Warm pinpoint ember core
+      const coreRadius = (isImpact ? 1.8 : 1.4) + e * 2.0;
+      ctx.fillStyle = `rgba(${rgb}, ${(0.45 + e * 0.5).toFixed(3)})`;
+      ctx.beginPath();
+      ctx.arc(x, y, coreRadius, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (e >= 0.45) {
+        ctx.fillStyle = `rgba(255, 244, 224, ${(e * 0.72).toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(x, y, coreRadius * 0.45, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    }
   }
 
   /**
@@ -402,8 +652,17 @@ export class MapRenderer {
       const smallFeatures = buildSmallCountryFeatures(existingIds);
 
       this.app.countryFeatures = [...baseFeatures, ...smallFeatures];
+      this.countryFeaturesByCode = new Map();
       this.app.countryFeatures.forEach((f, idx) => {
         f._countryIdx = idx + 1;
+        const meta = getCountryMeta(f);
+        if (meta && meta.code) {
+          const code = meta.code.toLowerCase();
+          if (!this.countryFeaturesByCode.has(code)) {
+            this.countryFeaturesByCode.set(code, []);
+          }
+          this.countryFeaturesByCode.get(code).push(f);
+        }
       });
       this.app.smallCountryFeatures = smallFeatures;
 
@@ -1139,6 +1398,16 @@ export class MapRenderer {
 
       if (atk.progress >= 1) {
         this.addRipple(atk.end.x, atk.end.y, atk.color, 32, 1.0, atk.data);
+        if (atk.data) {
+          this.recordCityEmber(
+            atk.data.dstLon,
+            atk.data.dstLat,
+            atk.color,
+            atk.bucket,
+            "impact",
+            atk.data
+          );
+        }
         this.app.attacks.splice(i, 1);
         continue;
       }
@@ -1339,6 +1608,11 @@ export class MapRenderer {
       this.renderLandDayNightOverlay(ctx, solarSnapshot, showSmallCountries);
     }
 
+    // Persistent country choropleth heat shading (glows through day & night)
+    if (this.app.showHeatmap) {
+      this.renderCountryHeatmap(ctx, showSmallCountries);
+    }
+
     if (this.app.coastlineMesh) {
       ctx.save();
       ctx.strokeStyle = CONFIG.coastlineStroke;
@@ -1432,7 +1706,8 @@ export class MapRenderer {
 
     ctx.restore();
 
-    // Render pinned custom locations & attack trajectories in 1:1 screen space
+    // Render decaying city impact embers, pinned locations & attack trajectories in 1:1 screen space
+    this.renderCityEmbers(performance.now());
     this.renderCustomLocations();
 
     this.renderAttacks();
@@ -1443,10 +1718,12 @@ export class MapRenderer {
       this.resize();
     });
 
+    // Clear stale in-flight arcs & reset ember clock delta on tab resume
     document.addEventListener("visibilitychange", () => {
       if (document.visibilityState === "visible") {
         this.app.attacks = [];
         this.app.ripples = [];
+        this.lastEmberFrameMs = performance.now();
       }
     });
 
@@ -1541,6 +1818,22 @@ export class MapRenderer {
         this.app.btnToggleDayNight.classList.toggle(
           "active",
           this.app.showDayNight
+        );
+      });
+    }
+
+    // Country Heatmap & City Impact Embers Toggle Button
+    if (this.app.btnToggleHeat) {
+      this.app.btnToggleHeat.classList.toggle(
+        "active",
+        Boolean(this.app.showHeatmap)
+      );
+      this.app.btnToggleHeat.addEventListener("click", () => {
+        this.app.showHeatmap = !this.app.showHeatmap;
+        localStorage.setItem("soc_show_heat", String(this.app.showHeatmap));
+        this.app.btnToggleHeat.classList.toggle(
+          "active",
+          this.app.showHeatmap
         );
       });
     }

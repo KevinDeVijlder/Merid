@@ -32,6 +32,12 @@ export const CONFIG = {
   twilightLineWidth: 0.9,
   subsolarColor: "#FFD000",
 
+  // Country Choropleth Heatmap & City Impact Embers
+  heatMinStrokeRatio: 0.42,
+  heatMaxFillAlpha: 0.42,
+  heatMaxEmbers: 160,
+  heatEmberDecayMs: 32000,
+
   hoverFill: "#006FFF",
   hoverStroke: "#4D9AFF",
   hoverStrokeWidth: 1.8,
