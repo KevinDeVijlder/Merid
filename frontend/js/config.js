@@ -19,6 +19,19 @@ export const CONFIG = {
   countryBorderWidth: 0.75,
   smallCountryZoomThreshold: 1.45,
 
+  // Day / Night Solar Terminator Palette
+  dayLandSheen: "rgba(96, 165, 250, 0.2)",
+  daySolarAura: "rgba(255, 196, 64, 0.11)",
+  nightOceanBandFill: "rgba(1, 4, 14, 0.068)",
+  nightLandBandFill: "rgba(2, 6, 18, 0.105)",
+  terminatorGlowStroke: "rgba(255, 184, 0, 0.2)",
+  terminatorGlowWidth: 9.5,
+  terminatorCoreStroke: "rgba(255, 226, 154, 0.88)",
+  terminatorCoreWidth: 1.45,
+  twilightLineStroke: "rgba(96, 165, 250, 0.34)",
+  twilightLineWidth: 0.9,
+  subsolarColor: "#FFD000",
+
   hoverFill: "#006FFF",
   hoverStroke: "#4D9AFF",
   hoverStrokeWidth: 1.8,

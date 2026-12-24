@@ -759,8 +759,8 @@
 }
 
 .borders-toggle-btn {
-  width: auto;
-  min-width: 44px;
+  width: 100%;
+  min-width: 46px;
   height: auto;
   flex-direction: column;
   gap: 3px;
@@ -785,6 +785,17 @@
 
 .borders-toggle-btn.active i {
   color: var(--color-accent);
+}
+
+.daynight-toggle-btn.active {
+  background: rgba(255, 184, 0, 0.16);
+  border-color: var(--color-gold);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(255, 184, 0, 0.3);
+}
+
+.daynight-toggle-btn.active i {
+  color: var(--color-gold-bright);
 }
 
 #threat-map.is-zoomed {

@@ -63,6 +63,7 @@ export class ThreatMap {
     this.btnZoomReset = document.getElementById("btn-zoom-reset");
     this.zoomLevelLabel = document.getElementById("zoom-level-label");
     this.btnToggleBorders = document.getElementById("btn-toggle-borders");
+    this.btnToggleDayNight = document.getElementById("btn-toggle-daynight");
 
     this.hudAttacksTotal = document.getElementById("hud-attacks-total");
     this.hudActiveOrigins = document.getElementById("hud-active-origins");
@@ -154,6 +155,8 @@ export class ThreatMap {
     this.bordersMesh = null;
     this.showCountryBorders =
       localStorage.getItem("soc_show_borders") === "true";
+    this.showDayNight =
+      localStorage.getItem("soc_show_daynight") !== "false";
     this.pixelRatio = window.devicePixelRatio || 1;
 
     this.projection = null;

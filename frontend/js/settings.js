@@ -74,6 +74,7 @@ class SubpageController {
     this.currentPasswordInput = document.getElementById("current-password-input");
     this.newPasswordInput = document.getElementById("new-password-input");
     this.prefBordersCheckbox = document.getElementById("pref-borders-checkbox");
+    this.prefDayNightCheckbox = document.getElementById("pref-daynight-checkbox");
     this.btnResetLocalStats = document.getElementById("btn-reset-local-stats");
     this.operatorStatusToast = document.getElementById("operator-status-toast");
 
@@ -232,6 +233,10 @@ class SubpageController {
     if (this.prefBordersCheckbox) {
       this.prefBordersCheckbox.checked =
         localStorage.getItem("soc_show_borders") === "true";
+    }
+    if (this.prefDayNightCheckbox) {
+      this.prefDayNightCheckbox.checked =
+        localStorage.getItem("soc_show_daynight") !== "false";
     }
 
     // Keep localStorage synced so the map renders pinned locations immediately
@@ -567,6 +572,22 @@ class SubpageController {
           this.operatorStatusToast,
           `Interior country borders ${
             this.prefBordersCheckbox.checked ? "enabled" : "disabled"
+          } by default on merid.`,
+          "success"
+        );
+      });
+    }
+
+    if (this.prefDayNightCheckbox) {
+      this.prefDayNightCheckbox.addEventListener("change", () => {
+        localStorage.setItem(
+          "soc_show_daynight",
+          this.prefDayNightCheckbox.checked ? "true" : "false"
+        );
+        this.showToast(
+          this.operatorStatusToast,
+          `Day / night solar terminator ${
+            this.prefDayNightCheckbox.checked ? "enabled" : "disabled"
           } by default on merid.`,
           "success"
         );

@@ -10,6 +10,7 @@
 import { CONFIG } from "../config.js";
 import { buildSmallCountryFeatures } from "../data/countries.js";
 import { getBezierPoint, getBucketColor, getPinTypeMeta } from "../utils/helpers.js";
+import { buildSolarSnapshot } from "../utils/solar.js";
 
 export class MapRenderer {
   constructor(app) {
@@ -30,6 +31,260 @@ export class MapRenderer {
     this.panOriginX = 0;
     this.panOriginY = 0;
     this.didDrag = false;
+
+    // Cached solar terminator snapshot (refreshed every 30s) & feathered ocean veil
+    this.solarSnapshot = null;
+    this.solarSnapshotUpdatedAt = 0;
+    this.oceanVeilCanvas = null;
+    this.oceanVeilCacheKey = "";
+  }
+
+  /**
+   * Returns a cached solar terminator snapshot, recomputing at most once
+   * every 30 seconds since Earth rotates only ~0.125° in that interval.
+   */
+  getSolarSnapshot() {
+    const now = Date.now();
+    if (!this.solarSnapshot || now - this.solarSnapshotUpdatedAt >= 30000) {
+      this.solarSnapshot = buildSolarSnapshot(new Date(now));
+      this.solarSnapshotUpdatedAt = now;
+    }
+    return this.solarSnapshot;
+  }
+
+  /**
+   * Renders subtle twilight bands and solar zenith glow over the ocean layer
+   * via a cached offscreen canvas with soft edge feathering so the veil melts
+   * seamlessly into the ocean grid with no hard rectangular cutoff.
+   */
+  renderOceanDayNightVeil(ctx, snapshot) {
+    if (!this.app.projection || !snapshot) return;
+    const west = this.app.projection([-180, 89.9]);
+    const east = this.app.projection([180, -89.9]);
+    if (!west || !east) return;
+
+    const mapLeft = Math.min(west[0], east[0]);
+    const mapTop = Math.min(west[1], east[1]);
+    const mapWidth = Math.max(1, Math.round(Math.abs(east[0] - west[0])));
+    const mapHeight = Math.max(1, Math.round(Math.abs(east[1] - west[1])));
+    const cacheKey = `${snapshot.timestamp}:${Math.round(mapLeft)}:${Math.round(
+      mapTop
+    )}:${mapWidth}:${mapHeight}`;
+
+    if (!this.oceanVeilCanvas || this.oceanVeilCacheKey !== cacheKey) {
+      const off = document.createElement("canvas");
+      off.width = mapWidth;
+      off.height = mapHeight;
+      const offCtx = off.getContext("2d");
+
+      offCtx.save();
+      offCtx.translate(-mapLeft, -mapTop);
+
+      // Subtle warm solar zenith aura in the sunlit hemisphere
+      const sunPt = this.app.projection([
+        snapshot.subsolar.lon,
+        snapshot.subsolar.lat,
+      ]);
+      if (sunPt) {
+        const auraRadius = mapWidth * 0.3;
+        const aura = offCtx.createRadialGradient(
+          sunPt[0],
+          sunPt[1],
+          0,
+          sunPt[0],
+          sunPt[1],
+          auraRadius
+        );
+        aura.addColorStop(0, CONFIG.daySolarAura);
+        aura.addColorStop(1, "rgba(255, 196, 64, 0)");
+        offCtx.fillStyle = aura;
+        offCtx.fillRect(mapLeft, mapTop, mapWidth, mapHeight);
+      }
+
+      // Smooth layered twilight shadow across the ocean
+      const offGeoPath = d3.geoPath(this.app.projection, offCtx);
+      offCtx.fillStyle = CONFIG.nightOceanBandFill;
+      for (const band of snapshot.oceanBands) {
+        offCtx.beginPath();
+        offGeoPath(band);
+        offCtx.fill();
+      }
+      offCtx.restore();
+
+      // Feather all four bounds so no rectangular edge floats on the ocean grid
+      offCtx.globalCompositeOperation = "destination-in";
+
+      const topFade = Math.min(34, mapHeight * 0.08);
+      const bottomFade = Math.min(76, mapHeight * 0.16);
+      const vMask = offCtx.createLinearGradient(0, 0, 0, mapHeight);
+      vMask.addColorStop(0, "rgba(0,0,0,0)");
+      vMask.addColorStop(topFade / mapHeight, "rgba(0,0,0,1)");
+      vMask.addColorStop(1 - bottomFade / mapHeight, "rgba(0,0,0,1)");
+      vMask.addColorStop(1, "rgba(0,0,0,0)");
+      offCtx.fillStyle = vMask;
+      offCtx.fillRect(0, 0, mapWidth, mapHeight);
+
+      const sideFade = Math.min(44, mapWidth * 0.05);
+      const hMask = offCtx.createLinearGradient(0, 0, mapWidth, 0);
+      hMask.addColorStop(0, "rgba(0,0,0,0)");
+      hMask.addColorStop(sideFade / mapWidth, "rgba(0,0,0,1)");
+      hMask.addColorStop(1 - sideFade / mapWidth, "rgba(0,0,0,1)");
+      hMask.addColorStop(1, "rgba(0,0,0,0)");
+      offCtx.fillStyle = hMask;
+      offCtx.fillRect(0, 0, mapWidth, mapHeight);
+
+      offCtx.globalCompositeOperation = "source-over";
+      this.oceanVeilCanvas = off;
+      this.oceanVeilCacheKey = cacheKey;
+    }
+
+    ctx.drawImage(this.oceanVeilCanvas, mapLeft, mapTop, mapWidth, mapHeight);
+  }
+
+  /**
+   * Renders daylight sheen and deep-night shading clipped cleanly to landmass
+   * polygons (and progressive microstates when zoomed in).
+   */
+  renderLandDayNightOverlay(ctx, snapshot, includeSmallCountries) {
+    if (!this.app.geoPath || !this.app.mergedLandGeo || !snapshot) return;
+
+    ctx.save();
+    ctx.beginPath();
+    this.app.geoPath(this.app.mergedLandGeo);
+    if (includeSmallCountries && this.app.smallCountryFeatures) {
+      for (const sf of this.app.smallCountryFeatures) {
+        if (!sf || !sf.ring || !this.app.projection) continue;
+        for (let i = 0; i < sf.ring.length; i++) {
+          const pt = this.app.projection(sf.ring[i]);
+          if (!pt) continue;
+          if (i === 0) ctx.moveTo(pt[0], pt[1]);
+          else ctx.lineTo(pt[0], pt[1]);
+        }
+        ctx.closePath();
+      }
+    }
+    ctx.clip();
+
+    // Subtle sunlit lift on the day side of continents
+    ctx.fillStyle = CONFIG.dayLandSheen;
+    ctx.beginPath();
+    this.app.geoPath(snapshot.dayGeo);
+    ctx.fill();
+
+    // Smooth layered night veil on the shadowed side of continents
+    ctx.fillStyle = CONFIG.nightLandBandFill;
+    for (const band of snapshot.landBands) {
+      ctx.beginPath();
+      this.app.geoPath(band);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  /**
+   * Renders the glowing solar terminator line (0° altitude), delicate civil
+   * twilight hairline (-6° altitude), and minimalist subsolar zenith reticle.
+   */
+  renderTerminatorLine(ctx, snapshot) {
+    if (!this.app.projection || !this.app.geoPath || !snapshot) return;
+    const invZoom = 1 / this.zoomScale;
+
+    ctx.save();
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+
+    // Subtle civil twilight hairline (-6° solar depression)
+    ctx.strokeStyle = CONFIG.twilightLineStroke;
+    ctx.lineWidth = CONFIG.twilightLineWidth * invZoom;
+    ctx.setLineDash([4 * invZoom, 5 * invZoom]);
+    ctx.beginPath();
+    this.app.geoPath(snapshot.civilTwilightLine);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Soft solar-amber atmospheric bloom along the 0° terminator
+    ctx.strokeStyle = CONFIG.terminatorGlowStroke;
+    ctx.lineWidth = CONFIG.terminatorGlowWidth * invZoom;
+    ctx.beginPath();
+    this.app.geoPath(snapshot.terminatorLine);
+    ctx.stroke();
+
+    // Crisp golden-white terminator core hairline
+    ctx.strokeStyle = CONFIG.terminatorCoreStroke;
+    ctx.lineWidth = CONFIG.terminatorCoreWidth * invZoom;
+    ctx.shadowColor = "rgba(255, 184, 0, 0.55)";
+    ctx.shadowBlur = 8;
+    ctx.beginPath();
+    this.app.geoPath(snapshot.terminatorLine);
+    ctx.stroke();
+
+    // Minimalist tactical subsolar zenith reticle (overhead sun position)
+    const sunPt = this.app.projection([
+      snapshot.subsolar.lon,
+      snapshot.subsolar.lat,
+    ]);
+    if (sunPt) {
+      const [sx, sy] = sunPt;
+      const ringR = 8 * invZoom;
+      const tickIn = 10.5 * invZoom;
+      const tickOut = 14 * invZoom;
+      const coreR = 2.6 * invZoom;
+
+      ctx.shadowColor = "rgba(255, 184, 0, 0.65)";
+      ctx.shadowBlur = 10;
+      ctx.strokeStyle = "rgba(255, 210, 96, 0.55)";
+      ctx.lineWidth = 1.0 * invZoom;
+      ctx.beginPath();
+      ctx.arc(sx, sy, ringR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Four delicate cardinal solar ticks
+      ctx.strokeStyle = "rgba(255, 210, 96, 0.48)";
+      ctx.beginPath();
+      ctx.moveTo(sx - tickOut, sy);
+      ctx.lineTo(sx - tickIn, sy);
+      ctx.moveTo(sx + tickIn, sy);
+      ctx.lineTo(sx + tickOut, sy);
+      ctx.moveTo(sx, sy - tickOut);
+      ctx.lineTo(sx, sy - tickIn);
+      ctx.moveTo(sx, sy + tickIn);
+      ctx.lineTo(sx, sy + tickOut);
+      ctx.stroke();
+
+      // Luminous sun core dot
+      ctx.fillStyle = CONFIG.subsolarColor;
+      ctx.beginPath();
+      ctx.arc(sx, sy, coreR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp micro-label under the reticle, clamped inside [-180°, 180°] so it never clips behind sidebars
+      ctx.shadowBlur = 0;
+      const noonLabel = "SOLAR NOON";
+      ctx.font = `700 ${8.5 * invZoom}px JetBrains Mono, monospace`;
+      const halfLabelW = ctx.measureText(noonLabel).width / 2;
+      const westEdge = this.app.projection([-180, snapshot.subsolar.lat]);
+      const eastEdge = this.app.projection([180, snapshot.subsolar.lat]);
+      const pad = 6 * invZoom;
+      let labelX = sx;
+      if (westEdge && eastEdge) {
+        const minX = Math.min(westEdge[0], eastEdge[0]) + halfLabelW + pad;
+        const maxX = Math.max(westEdge[0], eastEdge[0]) - halfLabelW - pad;
+        if (minX <= maxX) {
+          labelX = Math.min(maxX, Math.max(minX, sx));
+        }
+      }
+      ctx.textAlign = "center";
+      ctx.textBaseline = "top";
+      ctx.strokeStyle = "rgba(4, 13, 33, 0.88)";
+      ctx.lineWidth = 3 * invZoom;
+      ctx.lineJoin = "round";
+      ctx.strokeText(noonLabel, labelX, sy + tickOut + 4 * invZoom);
+      ctx.fillStyle = "rgba(255, 224, 148, 0.85)";
+      ctx.fillText(noonLabel, labelX, sy + tickOut + 4 * invZoom);
+    }
+
+    ctx.restore();
   }
 
   baseToScreen(baseX, baseY) {
@@ -993,12 +1248,35 @@ export class MapRenderer {
     ctx.translate(this.panX, this.panY);
     ctx.scale(this.zoomScale, this.zoomScale);
 
+    const solarSnapshot = this.app.showDayNight ? this.getSolarSnapshot() : null;
+    const showSmallCountries =
+      this.zoomScale >= (CONFIG.smallCountryZoomThreshold || 1.45) &&
+      this.app.smallCountryFeatures &&
+      this.app.smallCountryFeatures.length > 0;
+
+    // Subtle ocean daylight glow & twilight shadow behind landmasses
+    if (solarSnapshot) {
+      this.renderOceanDayNightVeil(ctx, solarSnapshot);
+    }
+
     if (this.app.mergedLandGeo) {
       ctx.save();
       ctx.fillStyle = CONFIG.landFill;
       ctx.beginPath();
       this.app.geoPath(this.app.mergedLandGeo);
       ctx.fill();
+      ctx.restore();
+    }
+
+    // Progressive Detail: Base fill for smaller countries & microstates when zoomed in
+    if (showSmallCountries) {
+      ctx.save();
+      ctx.fillStyle = CONFIG.landFill;
+      for (const sf of this.app.smallCountryFeatures) {
+        if (this.traceSmallCountryPath(ctx, sf)) {
+          ctx.fill();
+        }
+      }
       ctx.restore();
     }
 
@@ -1015,6 +1293,11 @@ export class MapRenderer {
       ctx.restore();
     }
 
+    // Day/night illumination clipped strictly to continents & islands
+    if (solarSnapshot) {
+      this.renderLandDayNightOverlay(ctx, solarSnapshot, showSmallCountries);
+    }
+
     if (this.app.coastlineMesh) {
       ctx.save();
       ctx.strokeStyle = CONFIG.coastlineStroke;
@@ -1029,14 +1312,9 @@ export class MapRenderer {
       ctx.restore();
     }
 
-    // Progressive Detail: Reveal smaller countries & microstates when zoomed in
-    if (
-      this.zoomScale >= (CONFIG.smallCountryZoomThreshold || 1.45) &&
-      this.app.smallCountryFeatures &&
-      this.app.smallCountryFeatures.length > 0
-    ) {
+    // Progressive Detail: Crisp coastlines for microstates & islands
+    if (showSmallCountries) {
       ctx.save();
-      ctx.fillStyle = CONFIG.landFill;
       ctx.strokeStyle = CONFIG.coastlineStroke;
       ctx.lineWidth = 0.95 / this.zoomScale;
       ctx.lineCap = "round";
@@ -1044,11 +1322,15 @@ export class MapRenderer {
 
       for (const sf of this.app.smallCountryFeatures) {
         if (this.traceSmallCountryPath(ctx, sf)) {
-          ctx.fill();
           ctx.stroke();
         }
       }
       ctx.restore();
+    }
+
+    // Glowing day/night terminator curve & minimalist subsolar reticle
+    if (solarSnapshot) {
+      this.renderTerminatorLine(ctx, solarSnapshot);
     }
 
     if (
@@ -1199,6 +1481,25 @@ export class MapRenderer {
         this.app.btnToggleBorders.classList.toggle(
           "active",
           this.app.showCountryBorders
+        );
+      });
+    }
+
+    // Day / Night Solar Terminator Toggle Button
+    if (this.app.btnToggleDayNight) {
+      this.app.btnToggleDayNight.classList.toggle(
+        "active",
+        Boolean(this.app.showDayNight)
+      );
+      this.app.btnToggleDayNight.addEventListener("click", () => {
+        this.app.showDayNight = !this.app.showDayNight;
+        localStorage.setItem(
+          "soc_show_daynight",
+          String(this.app.showDayNight)
+        );
+        this.app.btnToggleDayNight.classList.toggle(
+          "active",
+          this.app.showDayNight
         );
       });
     }
